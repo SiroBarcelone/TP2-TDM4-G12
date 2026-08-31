@@ -1,0 +1,1670 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sistema de interfaces reactivas</title>
+<style>
+  :root{
+    --bg:#050507;
+    --violeta:#8b6bff;
+    --verde:#4ade80;
+    --naranja:#ff8a3d;
+    --ink:#e9eaf0;
+    --muted:#5c5f6e;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:var(--bg); overflow:hidden; touch-action:none;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink);
+  }
+  button{font-family:inherit;}
+
+
+  /* ---------- MENU ---------- */
+  #menu{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    justify-content:center; gap:18px; padding:28px 20px; z-index:1;
+  }
+  .row{display:flex; gap:14px; justify-content:center;}
+  .tile{
+    position:relative; flex:1; max-width:150px; aspect-ratio:1/1;
+    border-radius:18px; border:1px solid rgba(255,255,255,.06);
+    background:rgba(255,255,255,.02);
+    display:flex; align-items:center; justify-content:center;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .tile .icon{width:46%; height:46%; filter:blur(.3px);}
+  .tile.enabled{cursor:pointer;}
+  .tile.enabled .icon{filter:drop-shadow(0 0 10px currentColor);}
+  .tile.disabled{opacity:.28;}
+  .tile-label{
+    position:absolute; left:0; right:0; bottom:-22px; text-align:center;
+    font-size:11px; letter-spacing:.03em; color:var(--muted);
+  }
+  .tile.enabled .tile-label{color:var(--ink);}
+
+
+  /* ---------- ACTIVITY ---------- */
+
+    /* Caducidad (ta-te-ti con marcas que caducan) */
+  .ttt-mark{ transition:opacity .4s ease; }
+  .ttt-fading{ animation:tttFade 1s ease-in-out infinite; }
+  @keyframes tttFade{
+    0%,100%{ opacity:1; }
+    50%{ opacity:.3; }
+  }
+
+   /* Incertidumbre (dados) */
+  .die-hint{ animation:dieHint 1s ease-in-out infinite; }
+  @keyframes dieHint{
+    0%,100%{ opacity:1; }
+    50%{ opacity:.45; }
+  }
+
+  @keyframes jankenPulse{
+    0%,100%{ transform:scale(1); }
+    50%{ transform:scale(1.12); }
+  }
+  #uTarget.blinking{ animation:uPulse 1s ease-in-out infinite; }
+  @keyframes uPulse{
+    0%,100%{ opacity:1; }
+    50%{ opacity:.4; }
+  }
+  #uTarget.exploding{ transition:transform .35s ease, opacity .35s ease; transform:scale(3); opacity:0; }
+
+
+  /* Expectativa */
+  #exBall{ transition:fill .15s ease, stroke .15s ease, fill-opacity .15s ease; }
+  #exMarker{ transition:stroke .15s ease, stroke-opacity .15s ease; }
+
+  #activities svg text{ display:none; }
+  #activities{position:absolute; inset:0; z-index:2; pointer-events:none;}
+  .activity{
+    position:absolute; inset:0; display:none;
+  }
+  .activity.show{display:block; pointer-events:auto;}
+
+
+  .back{
+    position:fixed; top:14px; left:14px; z-index:20;
+    width:34px; height:34px; border-radius:50%; border:none;
+    background:rgba(255,255,255,.06); color:var(--ink);
+    display:flex; align-items:center; justify-content:center;
+    font-size:16px; line-height:1;
+  }
+
+
+  .ambient{position:absolute; inset:0; pointer-events:none; z-index:0;}
+  .halo{position:absolute; border-radius:50%; filter:blur(46px); opacity:.28;}
+  .halo.a{width:260px; height:260px; top:-70px; left:-70px; background:var(--accent);}
+  .halo.b{width:320px; height:320px; bottom:-100px; right:-90px; background:var(--accent);}
+
+
+  #stage, #stageH, [id^="stage"]{position:relative; z-index:1; width:100%; height:100%; touch-action:none;}
+  svg{width:100%; height:100%; display:block; touch-action:none;}
+
+
+  .piece{cursor:grab; transition:opacity .25s ease;}
+  .piece.placed{cursor:default;}
+  .piece .fill{filter:url(#glow); transition:filter .3s ease;}
+  .piece.armed .fill{filter:url(#glow-strong);}
+  .piece.pulse .fill{filter:url(#glow-strong);}
+  
+ .tangram-piece{
+    stroke:rgba(255,255,255,0.35); stroke-width:1; stroke-linejoin:round; cursor:grab;
+    filter:url(#glow);
+    transition:transform .6s cubic-bezier(.22,1,.36,1), filter .3s;
+  }
+  .tangram-piece.dragging{ transition:none; cursor:grabbing; filter:url(#glow-strong); }
+  .tangram-piece.placed{ cursor:default; }
+  .tangram-piece.locked{ pointer-events:none; }
+
+
+  .testMode{
+    position:fixed; top:14px; right:14px; z-index:20;
+    font-size:11px; color:var(--muted); display:flex; align-items:center; gap:6px;
+    background:rgba(255,255,255,.06); padding:6px 10px; border-radius:999px;
+  }
+  .testMode input{accent-color:var(--accent);}
+
+  .counter{
+    position:fixed; top:14px; right:14px; z-index:20;
+    font-size:12px; color:var(--ink); background:rgba(255,255,255,.06);
+    padding:6px 12px; border-radius:999px; letter-spacing:.03em;
+  }
+  .cad-orb, .card, .an-node{cursor:pointer;}
+  .card rect{transition: stroke .2s ease;}
+  .mem-dot, .mem-ghost{pointer-events:none;}
+  #player{cursor:grab;}
+  .emp-fig{cursor:pointer;}
+  .emp-fig > *{transition: opacity .3s ease;}
+  .h-shape, .h-result{cursor:grab;}
+</style>
+</head>
+<body>
+
+
+<!-- ================= MENU ================= -->
+<div id="menu">
+  <div class="row" data-color="violeta"></div>
+  <div class="row" data-color="verde"></div>
+  <div class="row" data-color="naranja"></div>
+</div>
+
+
+<!-- ================= ACTIVITIES ================= -->
+<div id="activities">
+
+  <div class="activity" id="activity-memoria" style="--accent:var(--violeta)">
+    <button class="back" data-back>‹</button>
+    <div class="counter" id="memCounter">0 / 7</div>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div id="stage">
+      <svg id="board" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+
+            <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="2.5" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+
+          <filter id="glow-strong" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="9" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <rect id="memFrame" x="100" y="100" width="200" height="200" rx="6"
+              fill="none" stroke="#000000" stroke-width="1.5" stroke-dasharray="6 6" opacity="0.55"/>
+        <g id="tangramLayer"></g>
+        <text id="memMsg" x="200" y="360" text-anchor="middle" font-size="13" fill="#5c5f6e">Memorizá la posición de las piezas…</text>
+      </svg>
+    </div>
+  </div>
+
+   <div class="activity" id="activity-herencia" style="--accent:var(--violeta)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div id="stageH">
+      <svg id="boardH" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowH" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-strongH" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="9" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="lanesH"></g>
+        <g id="containersH"></g>
+        <g id="batonH"></g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- <div class="activity" id="activity-caducidad" style="--accent:var(--violeta)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div class="counter" id="cadCounter">0 / 1</div>
+    <div id="stageC">
+      <svg id="boardC" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowC" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-strongC" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="9" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="trailC"></g>
+        <g id="destC"></g>
+        <g id="orbsC"></g>
+      </svg>
+    </div>
+  </div> -->
+
+    <div class="activity" id="activity-caducidad" style="--accent:var(--violeta)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div class="counter" id="cadCounter">0</div>
+    <div id="stageC">
+      <svg id="boardC" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowC" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-strongC" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="8" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="gridC"></g>
+        <g id="cellsC"></g>
+        <g id="marksC"></g>
+      </svg>
+    </div>
+  </div>
+
+  <div class="activity" id="activity-identidad" style="--accent:var(--verde)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div id="stageId">
+      <svg id="boardId" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowId" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="cardsId"></g>
+        <text id="idMsg" x="200" y="360" text-anchor="middle" font-size="13" fill="#5c5f6e">Encontrá las parejas</text>
+      </svg>
+    </div>
+  </div>
+
+
+  <div class="activity" id="activity-empatia" style="--accent:var(--verde)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div id="stageEm">
+      <svg id="boardEm" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowEm" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="empShapes"></g>
+        <text id="empMsg" x="200" y="360" text-anchor="middle" font-size="13" fill="#5c5f6e">Tocá una figura: las demás se adaptan</text>
+      </svg>
+    </div>
+  </div>
+
+
+   <div class="activity" id="activity-colaboracion" style="--accent:var(--verde)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div id="stageCo">
+      <svg id="boardCo" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowCo" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-strongCo" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="9" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="satsCo"></g>
+        <circle id="coCenter" cx="200" cy="200" r="24" fill="#4ade80" fill-opacity="0.6"
+                stroke="#4ade80" stroke-width="2" filter="url(#glowCo)" style="cursor:pointer;"/>
+      </svg>
+    </div>
+  </div>
+
+
+  <!-- <div class="activity" id="activity-incertidumbre" style="--accent:var(--naranja)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div class="counter" id="incScore">0</div>
+    <div id="stageU">
+      <svg id="boardU" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowU" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <circle id="uTarget" cx="200" cy="200" r="26" fill="#ff8a3d" fill-opacity="0" stroke="#ff8a3d" stroke-width="2" stroke-opacity="0" filter="url(#glowU)" style="cursor:pointer;"/>      </svg>
+    </div>
+  </div> -->
+
+      <div class="activity" id="activity-incertidumbre" style="--accent:var(--naranja)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div class="counter" id="incScore">0</div>
+    <div id="stageU">
+      <svg id="boardU" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowU" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-strongU" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="8" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="rivalDieU"></g>
+        <g id="playerDieU"></g>
+      </svg>
+    </div>
+  </div>
+
+
+    <div class="activity" id="activity-ansiedad" style="--accent:var(--naranja)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div class="counter" id="anCount">0</div>
+    <div id="stageA">
+      <svg id="boardA" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowA" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-strongA" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="8" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="obstaclesA"></g>
+        <circle id="birdA" cx="120" cy="200" r="14" fill="#ff8a3d" fill-opacity="0.9" stroke="#ff8a3d" stroke-width="2" filter="url(#glowA)"/>
+      </svg>
+    </div>
+  </div>
+
+    <!-- <div class="activity" id="activity-expectativa" style="--accent:var(--naranja)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div class="counter" id="exScore">0 perfectos</div>
+    <div id="stageX">
+      <svg id="boardX" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowX" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <line x1="40" y1="200" x2="360" y2="200" stroke="rgba(255,255,255,0.12)" stroke-width="1.5"/>
+        <line id="exMarker" x1="200" y1="150" x2="200" y2="250" stroke="#ff8a3d" stroke-width="2" stroke-dasharray="4 6"/>
+        <path id="exTrail" fill="none" stroke="#ff8a3d" stroke-width="2" stroke-opacity="0.35"/>
+        <circle id="exBall" cx="200" cy="200" r="16" fill="#ff8a3d" fill-opacity="0.6" stroke="#ff8a3d" stroke-width="2" filter="url(#glowX)"/>
+      </svg>
+    </div>
+  </div> -->
+
+  <div class="activity" id="activity-expectativa" style="--accent:var(--naranja)">
+    <button class="back" data-back>‹</button>
+    <div class="ambient"><div class="halo a"></div><div class="halo b"></div></div>
+    <div class="counter" id="exScore">0 logrados</div>
+    <div id="stageX">
+      <svg id="boardX" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <filter id="glowX" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-strongX" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="9" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="dalgonaLayer"></g>
+        <circle id="dalgonaCursor" cx="200" cy="100" r="7" fill="#ffe08a" fill-opacity="0" filter="url(#glow-strongX)"/>
+        <g id="crackLayer"></g>
+      </svg>
+    </div>
+  </div>
+
+
+
+
+</div>
+
+
+<script>
+(function(){
+  // ---------------- datos del sistema ----------------
+  const SUBSYSTEMS = [
+    {color:'violeta', concepts:['Memoria','Herencia','Caducidad']},
+    {color:'verde',   concepts:['Identidad','Empatía','Colaboración']},
+    {color:'naranja', concepts:['Incertidumbre','Ansiedad','Expectativa']},
+  ];
+  const ENABLED = ['Memoria','Herencia','Caducidad','Identidad','Empatía','Colaboración','Incertidumbre','Ansiedad','Expectativa'];
+  const SLUG = {
+    Memoria:'memoria', Herencia:'herencia', Caducidad:'caducidad',
+    Identidad:'identidad', 'Empatía':'empatia', 'Colaboración':'colaboracion',
+    Incertidumbre:'incertidumbre', Ansiedad:'ansiedad', Expectativa:'expectativa'
+  };
+
+
+  const shapesByIndex = ['square','triangle','circle']; // cuadrado-triangulo-circulo dentro de cada fila
+
+
+  function iconSVG(shape, color){
+    switch(shape){
+      case 'square':
+        return `<svg viewBox="0 0 100 100" class="icon" style="color:${color}">
+          <rect x="22" y="22" width="56" height="56" fill="none" stroke="currentColor" stroke-width="6"/></svg>`;
+      case 'triangle':
+        return `<svg viewBox="0 0 100 100" class="icon" style="color:${color}">
+          <polygon points="50,20 82,78 18,78" fill="none" stroke="currentColor" stroke-width="6"/></svg>`;
+      case 'circle':
+      default:
+        return `<svg viewBox="0 0 100 100" class="icon" style="color:${color}">
+          <circle cx="50" cy="50" r="30" fill="none" stroke="currentColor" stroke-width="6"/></svg>`;
+    }
+  }
+
+  
+
+
+  const menu = document.getElementById('menu');
+  SUBSYSTEMS.forEach(sub => {
+    const row = menu.querySelector(`.row[data-color="${sub.color}"]`);
+    const cssVar = `var(--${sub.color})`;
+    sub.concepts.forEach((name, i) => {
+      const enabled = ENABLED.includes(name);
+      const tile = document.createElement('div');
+      tile.className = 'tile ' + (enabled ? 'enabled' : 'disabled');
+      tile.innerHTML = iconSVG(shapesByIndex[i], cssVar) + `<div class="tile-label">${name}</div>`;
+      if(enabled){
+        tile.addEventListener('click', ()=> openActivity(SLUG[name]));
+      }
+      row.appendChild(tile);
+    });
+  });
+
+
+    function openActivity(slug){
+    menu.style.display = 'none';
+    document.getElementById('activity-'+slug).classList.add('show');
+    if(slug==='memoria' && typeof window.__resetMemoria==='function'){
+      window.__resetMemoria();
+    }
+  }
+
+
+  function closeActivity(el){
+    el.classList.remove('show');
+    menu.style.display = 'flex';
+  }
+  document.querySelectorAll('[data-back]').forEach(btn=>{
+    btn.addEventListener('click', ()=> closeActivity(btn.closest('.activity')));
+  });
+
+
+    // ---------------- actividad: Memoria (tangram) ----------------
+  (function memoria(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-memoria');
+    const svg=root.querySelector('#board');
+    const layer=root.querySelector('#tangramLayer');
+    const msg=root.querySelector('#memMsg');
+    const counter=root.querySelector('#memCounter');
+
+    // 7 piezas: 1 cuadrado (rombo central) + 6 triángulos
+ const pieces=[
+      {id:'p1',points:[[200,100],[300,200],[200,300],[100,200]],fill:'#b8a3f5'},
+      {id:'p2',points:[[300,300],[300,200],[200,300]],fill:'#5b3fd9'},
+      {id:'p3',points:[[100,300],[200,300],[100,200]],fill:'#7c5cff'},
+      {id:'p4',points:[[100,100],[200,100],[150,150]],fill:'#6d4aeb'},
+      {id:'p5',points:[[100,100],[100,200],[150,150]],fill:'#9b7cff'},
+      {id:'p6',points:[[300,100],[200,100],[250,150]],fill:'#4c33c2'},
+      {id:'p7',points:[[300,100],[300,200],[250,150]],fill:'#8a68ff'},
+    ];
+    const state={};
+    let scattered=false, resetTimer=null, scatterTimer=null;
+
+    function svgPoint(evt){
+      const pt=svg.createSVGPoint();
+      pt.x=evt.clientX; pt.y=evt.clientY;
+      return pt.matrixTransform(svg.getScreenCTM().inverse());
+    }
+    
+    function centroidOf(pts){
+      const x=pts.reduce((a,p)=>a+p[0],0)/pts.length;
+      const y=pts.reduce((a,p)=>a+p[1],0)/pts.length;
+      return {x,y};
+    }
+
+    
+    function rand(a,b){ return a+Math.random()*(b-a); }
+    function setTransform(id){
+      const s=state[id];
+      s.el.setAttribute('transform',`translate(${s.dx} ${s.dy})`);
+    }
+
+
+    function updateCounter(){
+      const placed=Object.values(state).filter(s=>s.placed).length;
+      counter.textContent=`${placed} / ${pieces.length}`;
+    }
+    
+
+    function attachDrag(el,id){
+
+      let dragging=false, start=null, origin=null, pid=null;
+
+      el.addEventListener('pointerdown',e=>{
+        if(!scattered||el.classList.contains('locked')) return;
+        dragging=true; pid=e.pointerId;
+        el.classList.add('dragging');
+        el.setPointerCapture(pid);
+        start=svgPoint(e);
+        origin={dx:state[id].dx, dy:state[id].dy};
+      });
+
+
+      el.addEventListener('pointermove',e=>{
+        if(!dragging||e.pointerId!==pid) return;
+        const cur=svgPoint(e);
+        state[id].dx=origin.dx+(cur.x-start.x);
+        state[id].dy=origin.dy+(cur.y-start.y);
+        setTransform(id);
+      });
+
+
+      function finish(e){
+        if(!dragging||e.pointerId!==pid) return;
+        dragging=false;
+        el.classList.remove('dragging');
+        const dist=Math.hypot(state[id].dx,state[id].dy);
+        if(dist<14){
+          state[id].dx=0; state[id].dy=0;
+          state[id].placed=true;
+          el.classList.add('placed','locked');
+          setTransform(id);
+        }else{
+          state[id].placed=false;
+        }
+        updateCounter();
+        checkComplete();
+      }
+      el.addEventListener('pointerup',finish);
+      el.addEventListener('pointercancel',finish);
+    }
+
+    function build(){
+      layer.innerHTML='';
+      pieces.forEach(p=>{
+        const poly=document.createElementNS(NS,'polygon');
+        poly.setAttribute('points',p.points.map(pt=>pt.join(',')).join(' '));
+        poly.setAttribute('fill',p.fill);
+        poly.setAttribute('fill-opacity','1');
+        poly.classList.add('tangram-piece','placed');
+        poly.dataset.id=p.id;
+        layer.appendChild(poly);
+        state[p.id]={dx:0,dy:0,placed:true,el:poly};
+        attachDrag(poly,p.id);
+      });
+
+      updateCounter();
+      
+    }
+
+
+    function scatterPieces(){
+      scattered=true;
+      msg.textContent='Arrastrá las piezas para reconstruir el cuadrado';
+      pieces.forEach(p=>{
+        const s=state[p.id];
+        s.placed=false;
+        s.el.classList.remove('placed','locked');
+        const zone=Math.floor(Math.random()*4);
+        let x,y;
+        if(zone===0){ x=rand(20,90);   y=rand(20,380); }
+        if(zone===1){ x=rand(310,380); y=rand(20,380); }
+        if(zone===2){ x=rand(20,380);  y=rand(20,90); }
+        if(zone===3){ x=rand(20,380);  y=rand(310,380); }
+        const c=centroidOf(p.points);
+        s.dx=x-c.x; s.dy=y-c.y;
+        setTransform(p.id);
+      });
+      updateCounter();
+    }
+
+    function checkComplete(){
+      if(Object.values(state).every(s=>s.placed)){
+        msg.textContent='¡Perfecto! Reiniciando…';
+        clearTimeout(resetTimer);
+        resetTimer=setTimeout(resetExperience,1200);
+      }
+    }
+
+    function resetExperience(){
+      scattered=false;
+      pieces.forEach(p=>{
+        const s=state[p.id];
+        s.dx=0; s.dy=0; s.placed=true;
+        s.el.classList.remove('locked');
+        s.el.classList.add('placed');
+        setTransform(p.id);
+      });
+      updateCounter();
+      msg.textContent='Memorizá la posición de las piezas…';
+      clearTimeout(scatterTimer);
+      scatterTimer=setTimeout(scatterPieces,3000);
+    }
+
+       function startCycle(){
+      clearTimeout(scatterTimer);
+      clearTimeout(resetTimer);
+      build();
+      scatterTimer=setTimeout(scatterPieces,3000);
+    }
+
+    window.__resetMemoria = startCycle;
+    startCycle();
+  })();
+
+  // ---------------- actividad: Herencia (posta, pista infinita) ----------------
+  (function herencia(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-herencia');
+    const svg=root.querySelector('#boardH');
+    const laneLayer=root.querySelector('#lanesH');
+    const containerLayer=root.querySelector('#containersH');
+    const batonLayer=root.querySelector('#batonH');
+
+    const LANES=[100,200,300];        // los tres "carriles" alineados horizontalmente
+    const CONTAINER_R=32;
+    const BATON_R=11;
+    const LINE_PERIOD=7;              // seg: lo que tarda la línea en cruzar toda la pantalla
+    const LINE_SPEED=400/LINE_PERIOD; // px/seg, recorrido infinito en loop (arriba->abajo)
+    const LOSE_MS=2000;               // tiempo afuera de un contenedor antes de desaparecer
+    const LERP=0.16;                  // retardo del círculo relleno
+    const SAFE_R=CONTAINER_R-BATON_R*0.5;
+    const SEPARATE_PX=24;             // debe alejarse de la línea antes de poder "cruzarla" de nuevo
+    const CROSS_PX=8;                 // distancia a la que se considera cruce con la línea
+
+    let lineY=0, lineEl=null;
+    let current=null;   // {x, y, g, activated, hasSeparated}
+    let lastLane=-1;
+    let last=null;
+    let baton=null, batonPos=null, batonTarget=null, outsideSince=null, batonHidden=false;
+
+    function buildLanes(){
+      laneLayer.innerHTML='';
+      LANES.forEach(x=>{
+        const l=document.createElementNS(NS,'line');
+        l.setAttribute('x1',x); l.setAttribute('x2',x);
+        l.setAttribute('y1','0'); l.setAttribute('y2','400');
+        l.setAttribute('stroke','#8b6bff');
+        l.setAttribute('stroke-width','1.5');
+        l.setAttribute('stroke-opacity','0.16');
+        laneLayer.appendChild(l);
+      });
+    }
+
+    function buildLine(){
+      lineEl=document.createElementNS(NS,'line');
+      lineEl.setAttribute('x1','-500'); lineEl.setAttribute('x2','500');
+      lineEl.setAttribute('y1','0'); lineEl.setAttribute('y2','0');
+      lineEl.setAttribute('stroke','#8b6bff');
+      lineEl.setAttribute('stroke-width','1.5');
+      lineEl.setAttribute('stroke-opacity','0.35');
+      containerLayer.appendChild(lineEl);
+    }
+
+    function makeContainerGroup(x,y){
+      const g=document.createElementNS(NS,'g');
+      g.setAttribute('class','h-container');
+      const c=document.createElementNS(NS,'circle');
+      c.setAttribute('r',CONTAINER_R);
+      c.setAttribute('fill','none');
+      c.setAttribute('stroke','#8b6bff');
+      c.setAttribute('stroke-width','2.5');
+      c.setAttribute('filter','url(#glowH)');
+      g.appendChild(c);
+      g.setAttribute('transform',`translate(${x} ${y})`);
+      containerLayer.appendChild(g);
+      return g;
+    }
+
+    function removeCurrent(){
+      if(!current) return;
+      const {g}=current;
+      g.style.transition='opacity 0.28s ease';
+      g.style.opacity='0';
+      setTimeout(()=>{ g.remove(); },300);
+      current=null;
+    }
+
+    function spawnContainer(y,forceActivated){
+      removeCurrent();
+      let lane=Math.floor(Math.random()*LANES.length), tries=0;
+      while(lane===lastLane && tries<4){ lane=Math.floor(Math.random()*LANES.length); tries++; }
+      lastLane=lane;
+      const x=LANES[lane];
+      const g=makeContainerGroup(x,y);
+      current={x,y,g,activated:!!forceActivated,hasSeparated:false};
+      return current;
+    }
+
+    function makeBaton(){
+      batonLayer.innerHTML='';
+      const g=document.createElementNS(NS,'g');
+      const c=document.createElementNS(NS,'circle');
+      c.setAttribute('r',BATON_R);
+      c.setAttribute('fill','#8b6bff');
+      c.setAttribute('fill-opacity','0.95');
+      c.setAttribute('filter','url(#glow-strongH)');
+      g.appendChild(c);
+      batonLayer.appendChild(g);
+      return {g,c};
+    }
+
+    function lerpColor(a,b,t){
+      const pa=[parseInt(a.slice(1,3),16),parseInt(a.slice(3,5),16),parseInt(a.slice(5,7),16)];
+      const pb=[parseInt(b.slice(1,3),16),parseInt(b.slice(3,5),16),parseInt(b.slice(5,7),16)];
+      const r=pa.map((v,i)=>Math.round(v+(pb[i]-v)*t));
+      return `rgb(${r[0]},${r[1]},${r[2]})`;
+    }
+
+    function reset(){
+      if(current){ current.g.remove(); current=null; }
+      containerLayer.innerHTML='';
+      lastLane=-1; last=null; lineY=0;
+      buildLanes();
+      buildLine();
+      baton=makeBaton();
+      // arranca con un contenedor ya activado (corriendo) y nuestro círculo dentro
+      spawnContainer(200,true);
+      batonPos={x:current.x,y:current.y};
+      batonTarget={x:current.x,y:current.y};
+      outsideSince=null; batonHidden=false;
+      baton.g.setAttribute('transform',`translate(${batonPos.x} ${batonPos.y})`);
+      baton.c.style.opacity='1';
+      baton.c.setAttribute('fill','#8b6bff');
+    }
+
+    function svgPoint(evt){
+      const pt=svg.createSVGPoint();
+      pt.x=evt.clientX; pt.y=evt.clientY;
+      return pt.matrixTransform(svg.getScreenCTM().inverse());
+    }
+
+    root.querySelector('#stageH').addEventListener('pointermove',(e)=>{
+      const p=svgPoint(e);
+      batonTarget.x=Math.max(0,Math.min(400,p.x));
+      batonTarget.y=Math.max(0,Math.min(400,p.y));
+    });
+
+    function killBaton(){
+      batonHidden=true;
+      baton.c.style.transition='opacity 0.35s ease';
+      baton.c.style.opacity='0';
+      setTimeout(()=>{
+        if(current){ batonPos.x=current.x; batonPos.y=current.y; batonTarget.x=current.x; batonTarget.y=current.y; }
+        outsideSince=null; batonHidden=false;
+        baton.g.setAttribute('transform',`translate(${batonPos.x} ${batonPos.y})`);
+        baton.c.setAttribute('fill','#8b6bff');
+        baton.c.style.opacity='1';
+      },550);
+    }
+
+    function wrapDist(a,b){
+      const norm=v=>((v%400)+400)%400;
+      const na=norm(a), nb=norm(b);
+      const d=Math.abs(na-nb);
+      return Math.min(d,400-d);
+    }
+
+    function tick(now){
+      if(last===null) last=now;
+      const dt=Math.min(0.05,(now-last)/1000); last=now;
+
+      // la línea horizontal recorre la pantalla de arriba hacia abajo en loop continuo
+      lineY+=LINE_SPEED*dt;
+      if(lineY>400) lineY-=400;
+      lineEl.setAttribute('transform',`translate(0 ${lineY})`);
+
+      if(current){
+        if(!current.activated){
+          // el contenedor nuevo sigue a la línea horizontal hasta que se activa
+          current.y=lineY;
+          current.g.setAttribute('transform',`translate(${current.x} ${current.y})`);
+        }else{
+          // activado: queda estático. La sensación de movimiento la da solo la línea horizontal
+          const d=wrapDist(current.y,lineY);
+          if(!current.hasSeparated){
+            if(d>SEPARATE_PX) current.hasSeparated=true;
+          }else if(d<CROSS_PX){
+            // el círculo cruza la línea: desaparece y aparece uno nuevo justo sobre la línea
+            spawnContainer(lineY,false);
+          }
+        }
+      }
+
+      if(!batonHidden){
+        batonPos.x+=(batonTarget.x-batonPos.x)*LERP;
+        batonPos.y+=(batonTarget.y-batonPos.y)*LERP;
+        baton.g.setAttribute('transform',`translate(${batonPos.x} ${batonPos.y})`);
+
+        let inside=false;
+        if(current && Math.hypot(batonPos.x-current.x, batonPos.y-current.y)<SAFE_R){
+          inside=true;
+          if(!current.activated) current.activated=true;
+        }
+
+        if(inside){
+          outsideSince=null;
+          baton.c.setAttribute('fill','#8b6bff');
+        }else{
+          if(outsideSince===null) outsideSince=now;
+          const elapsed=now-outsideSince;
+          baton.c.setAttribute('fill',lerpColor('#8b6bff','#ff5a5a',Math.min(1,elapsed/LOSE_MS)));
+          if(elapsed>=LOSE_MS) killBaton();
+        }
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    reset();
+    requestAnimationFrame(tick);
+    window.__resetHerencia=reset;
+  })();
+  // ---------------- actividad: Caducidad (ta-te-ti, marcas que caducan) ----------------
+  (function caducidad(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-caducidad');
+    const gridLayer=root.querySelector('#gridC');
+    const cellsLayer=root.querySelector('#cellsC');
+    const marksLayer=root.querySelector('#marksC');
+    const counter=root.querySelector('#cadCounter');
+
+    const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    const POS=[100,200,300];
+    const PLAYER_COLOR='#8b6bff', RIVAL_COLOR='#4c33c2';
+    const WIN_PLAYER='#4ade80', WIN_RIVAL='#ff8a3d';
+
+    let board, playerOrder, rivalOrder, locked, score=0;
+
+    function coord(idx){ return {x:POS[idx%3], y:POS[Math.floor(idx/3)]}; }
+
+    function drawGrid(){
+      gridLayer.innerHTML='';
+      [140,260].forEach(x=>{
+        const l=document.createElementNS(NS,'line');
+        l.setAttribute('x1',x); l.setAttribute('y1',55);
+        l.setAttribute('x2',x); l.setAttribute('y2',345);
+        l.setAttribute('stroke','rgba(201,184,255,0.3)'); l.setAttribute('stroke-width','2');
+        gridLayer.appendChild(l);
+      });
+      [140,260].forEach(y=>{
+        const l=document.createElementNS(NS,'line');
+        l.setAttribute('x1',55); l.setAttribute('y1',y);
+        l.setAttribute('x2',345); l.setAttribute('y2',y);
+        l.setAttribute('stroke','rgba(201,184,255,0.3)'); l.setAttribute('stroke-width','2');
+        gridLayer.appendChild(l);
+      });
+    }
+
+    function drawCells(){
+      cellsLayer.innerHTML='';
+      for(let i=0;i<9;i++){
+        const {x,y}=coord(i);
+        const hit=document.createElementNS(NS,'rect');
+        hit.setAttribute('x',x-55); hit.setAttribute('y',y-55);
+        hit.setAttribute('width','110'); hit.setAttribute('height','110');
+        hit.setAttribute('fill','#000'); hit.setAttribute('fill-opacity','0.001');
+        hit.style.cursor='pointer';
+        hit.addEventListener('pointerdown',()=>onPlayerClick(i));
+        cellsLayer.appendChild(hit);
+      }
+    }
+
+    function createMarkEl(owner){
+      const {x,y}=coord;
+      const g=document.createElementNS(NS,'g');
+      g.classList.add('ttt-mark');
+      const shape=document.createElementNS(NS,'circle');
+      if(owner==='player'){
+        shape.setAttribute('r','24');
+        shape.setAttribute('fill',PLAYER_COLOR); shape.setAttribute('fill-opacity','0.85');
+        shape.setAttribute('stroke',PLAYER_COLOR); shape.setAttribute('stroke-width','2');
+      }else{
+        shape.setAttribute('r','22');
+        shape.setAttribute('fill','none');
+        shape.setAttribute('stroke',RIVAL_COLOR); shape.setAttribute('stroke-width','4');
+      }
+      shape.setAttribute('filter','url(#glowC)');
+      g.appendChild(shape);
+      return {g,shape};
+    }
+
+    function placeMark(idx,owner){
+      const order = owner==='player' ? playerOrder : rivalOrder;
+      if(order.length>=3){
+        const oldIdx=order.shift();
+        removeMark(oldIdx);
+      }
+      const {x,y}=coord(idx);
+      const mark=createMarkEl(owner);
+      mark.g.setAttribute('transform',`translate(${x} ${y})`);
+      marksLayer.appendChild(mark.g);
+      board[idx]={owner,...mark};
+      order.push(idx);
+      updateWarning(owner);
+    }
+
+    function removeMark(idx){
+      const m=board[idx];
+      if(!m) return;
+      m.g.classList.remove('ttt-fading');
+      m.g.style.opacity='0';
+      setTimeout(()=>m.g.remove(),400);
+      board[idx]=null;
+    }
+
+    function updateWarning(owner){
+      const order = owner==='player' ? playerOrder : rivalOrder;
+      order.forEach(i=>{ if(board[i]) board[i].g.classList.remove('ttt-fading'); });
+      if(order.length===3 && board[order[0]]){
+        board[order[0]].g.classList.add('ttt-fading');
+      }
+    }
+
+    function findWin(owner){
+      return LINES.find(line=>line.every(i=>board[i]&&board[i].owner===owner)) || null;
+    }
+
+    function wouldWin(idx,owner){
+      const backup=board[idx];
+      board[idx]={owner};
+      const win=!!findWin(owner);
+      board[idx]=backup;
+      return win;
+    }
+
+    function onPlayerClick(idx){
+      if(locked||board[idx]) return;
+      placeMark(idx,'player');
+      const win=findWin('player');
+      if(win){ celebrate('player',win); return; }
+      locked=true;
+      setTimeout(rivalMove,650);
+    }
+
+    function rivalMove(){
+      const empty=board.map((c,i)=>c?null:i).filter(i=>i!==null);
+      if(empty.length===0){ locked=false; return; }
+      let choice=empty.find(i=>wouldWin(i,'rival'));
+      if(choice===undefined) choice=empty.find(i=>wouldWin(i,'player'));
+      if(choice===undefined) choice=empty[Math.floor(Math.random()*empty.length)];
+      placeMark(choice,'rival');
+      const win=findWin('rival');
+      if(win){ celebrate('rival',win); return; }
+      locked=false;
+    }
+
+    function celebrate(owner,line){
+      locked=true;
+      line.forEach(i=>{
+        const m=board[i];
+        if(!m) return;
+        m.g.classList.remove('ttt-fading');
+        m.shape.setAttribute('filter','url(#glow-strongC)');
+        if(owner==='player'){
+          m.shape.setAttribute('fill',WIN_PLAYER); m.shape.setAttribute('stroke',WIN_PLAYER);
+        }else{
+          m.shape.setAttribute('stroke',WIN_RIVAL);
+        }
+      });
+      if(owner==='player'){ score++; counter.textContent=score; }
+      setTimeout(build,1400);
+    }
+
+    function build(){
+      board=Array(9).fill(null);
+      playerOrder=[]; rivalOrder=[]; locked=false;
+      marksLayer.innerHTML='';
+      drawGrid();
+      drawCells();
+    }
+
+    build();
+  })();
+
+
+  // ---------------- actividad: Identidad ----------------
+  (function identidad(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-identidad');
+    const layer=root.querySelector('#cardsId');
+    const msg=root.querySelector('#idMsg');
+    const shapes=['square','triangle','circle'];
+    const colors=['#4ade80','#22c55e','#86efac'];
+    let deck=[], flipped=[], locked=false, matched=0;
+
+    function shapeEl(shape,color){
+      let el;
+      if(shape==='square'){ el=document.createElementNS(NS,'rect'); el.setAttribute('width','34'); el.setAttribute('height','34'); el.setAttribute('x','-17'); el.setAttribute('y','-17'); }
+      else if(shape==='triangle'){ el=document.createElementNS(NS,'polygon'); el.setAttribute('points','0,-18 20,16 -20,16'); }
+      else { el=document.createElementNS(NS,'circle'); el.setAttribute('r','18'); }
+      el.setAttribute('fill','none'); el.setAttribute('stroke',color); el.setAttribute('stroke-width','3');
+      el.setAttribute('filter','url(#glowId)');
+      return el;
+    }
+
+    function build(){
+      layer.innerHTML=''; deck=[]; flipped=[]; locked=false; matched=0;
+      deck=shapes.map((s,i)=>({shape:s,color:colors[i]}));
+      deck=[...deck,...deck].map((d,i)=>({...d,id:i}));
+      for(let i=deck.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [deck[i],deck[j]]=[deck[j],deck[i]]; }
+      deck.forEach((card,idx)=>{
+        const col=idx%3, row=Math.floor(idx/3);
+        const x=100+col*100, y=135+row*105;
+        const g=document.createElementNS(NS,'g');
+        g.setAttribute('class','card');
+        g.setAttribute('transform',`translate(${x} ${y})`);
+        const back=document.createElementNS(NS,'rect');
+        back.setAttribute('x','-40'); back.setAttribute('y','-40'); back.setAttribute('width','80'); back.setAttribute('height','80');
+        back.setAttribute('rx','14'); back.setAttribute('fill','rgba(255,255,255,0.05)'); back.setAttribute('stroke','rgba(255,255,255,0.15)');
+        const face=document.createElementNS(NS,'g');
+        face.setAttribute('opacity','0');
+        face.appendChild(shapeEl(card.shape,card.color));
+        g.appendChild(back); g.appendChild(face);
+        layer.appendChild(g);
+        card.g=g; card.face=face; card.back=back;
+        g.addEventListener('pointerdown',()=>flip(card));
+      });
+      msg.textContent='Encontrá las parejas';
+    }
+    build();
+
+    function flip(card){
+      if(locked||card.matched||flipped.includes(card)) return;
+      card.face.setAttribute('opacity','1');
+      card.back.setAttribute('stroke','rgba(255,255,255,0.45)');
+      flipped.push(card);
+      if(flipped.length===2){
+        locked=true;
+        const [a,b]=flipped;
+        if(a.shape===b.shape){
+          a.matched=b.matched=true;
+          a.back.setAttribute('stroke',a.color); b.back.setAttribute('stroke',b.color);
+          matched++;
+          flipped=[]; locked=false;
+          if(matched===3){ msg.textContent='¡Identidad completa!'; setTimeout(build,1600); }
+        }else{
+          msg.textContent='No son iguales';
+          setTimeout(()=>{
+            a.face.setAttribute('opacity','0'); b.face.setAttribute('opacity','0');
+            a.back.setAttribute('stroke','rgba(255,255,255,0.15)'); b.back.setAttribute('stroke','rgba(255,255,255,0.15)');
+            flipped=[]; locked=false;
+            msg.textContent='Encontrá las parejas';
+          },600);
+        }
+      }
+    }
+  })();
+
+
+  // ---------------- actividad: Empatía ----------------
+  (function empatia(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-empatia');
+    const layer=root.querySelector('#empShapes');
+    const msg=root.querySelector('#empMsg');
+    const SHAPES=['circle','square','triangle','circle','square'];
+    const COLORS=['#4ade80','#86efac','#22c55e','#4ade80','#86efac'];
+    let figures=[], active=null;
+
+    function makeEl(shape,color){
+      let el;
+      if(shape==='circle'){ el=document.createElementNS(NS,'circle'); el.setAttribute('r','20'); }
+      else if(shape==='square'){ el=document.createElementNS(NS,'rect'); el.setAttribute('width','36'); el.setAttribute('height','36'); el.setAttribute('x','-18'); el.setAttribute('y','-18'); }
+      else { el=document.createElementNS(NS,'polygon'); el.setAttribute('points','0,-20 22,16 -22,16'); }
+      el.setAttribute('fill',color); el.setAttribute('fill-opacity','0.6');
+      el.setAttribute('stroke',color); el.setAttribute('stroke-width','2');
+      el.setAttribute('filter','url(#glowEm)');
+      return el;
+    }
+
+    function build(){
+      layer.innerHTML=''; figures=[];
+      for(let i=0;i<SHAPES.length;i++){
+        const a=i/SHAPES.length*Math.PI*2-Math.PI/2;
+        const x=200+Math.cos(a)*110, y=180+Math.sin(a)*110;
+        const g=document.createElementNS(NS,'g');
+        g.setAttribute('class','emp-fig');
+        g.appendChild(makeEl(SHAPES[i],COLORS[i]));
+        g.setAttribute('transform',`translate(${x} ${y})`);
+        layer.appendChild(g);
+        figures.push({g,x,y,shape:SHAPES[i],color:COLORS[i],el:g.firstChild});
+      }
+    }
+    build();
+
+    function applyShape(fig,shape,color){
+      const old=fig.el;
+      const ne=makeEl(shape,color);
+      ne.setAttribute('opacity','0');
+      fig.g.replaceChild(ne,old);
+      fig.el=ne;
+      requestAnimationFrame(()=>{ ne.setAttribute('opacity','0.95'); });
+    }
+    function pulse(fig,on){
+      fig.g.style.transition='transform 0.25s ease';
+      fig.g.setAttribute('transform',`translate(${fig.x} ${fig.y}) scale(${on?1.3:1})`);
+      setTimeout(()=>{ fig.g.style.transition=''; fig.g.setAttribute('transform',`translate(${fig.x} ${fig.y}) scale(1)`); },250);
+    }
+
+    layer.addEventListener('pointerdown',(e)=>{
+      const g=e.target.closest('.emp-fig');
+      if(!g) return;
+      const fig=figures.find(f=>f.g===g);
+      if(!fig||active===fig) return;
+      active=fig;
+      msg.textContent='Las demás figuras se adaptan a vos';
+      figures.forEach(f=>{
+        if(f===fig){ pulse(f,true); return; }
+        pulse(f,false);
+        applyShape(f,fig.shape,fig.color);
+      });
+    });
+    function release(){
+      if(!active) return;
+      const was=active;
+      active=null;
+      msg.textContent='Tocá una figura: las demás se adaptan';
+      figures.forEach(f=>{
+        if(f===was) return;
+        pulse(f,false);
+        applyShape(f,f.shape,f.color);
+      });
+    }
+    window.addEventListener('pointerup',release);
+    window.addEventListener('pointercancel',release);
+  })();
+
+
+  // ---------------- actividad: Colaboración ----------------
+  (function colaboracion(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-colaboracion');
+    const layer=root.querySelector('#satsCo');
+    const center=root.querySelector('#coCenter');
+    const N=6, R_OUT=140, R_IN=40;
+    let sats=[], holding=false, pid=null;
+
+    function build(){
+      layer.innerHTML=''; sats=[];
+      for(let i=0;i<N;i++){
+        const a=i/N*Math.PI*2-Math.PI/2;
+        const outX=200+Math.cos(a)*R_OUT, outY=200+Math.sin(a)*R_OUT;
+        const inX=200+Math.cos(a)*R_IN,  inY=200+Math.sin(a)*R_IN;
+        const g=document.createElementNS(NS,'g');
+        g.style.transition='transform .6s cubic-bezier(.22,1,.36,1)';
+        g.setAttribute('transform',`translate(${outX} ${outY})`);
+        const c=document.createElementNS(NS,'circle');
+        c.setAttribute('r','20'); c.setAttribute('fill','#22c55e');
+        c.setAttribute('fill-opacity','0.55'); c.setAttribute('stroke','#22c55e');
+        c.setAttribute('stroke-width','2'); c.setAttribute('filter','url(#glowCo)');
+        g.appendChild(c);
+        layer.appendChild(g);
+        sats.push({g,c,outX,outY,inX,inY});
+      }
+    }
+    build();
+
+    function setHolding(on){
+      holding=on;
+      sats.forEach(s=>{
+        s.g.setAttribute('transform',`translate(${on?s.inX:s.outX} ${on?s.inY:s.outY})`);
+        s.c.setAttribute('filter', on?'url(#glow-strongCo)':'url(#glowCo)');
+        s.c.setAttribute('fill-opacity', on?'0.9':'0.55');
+      });
+      center.setAttribute('filter', on?'url(#glow-strongCo)':'url(#glowCo)');
+      center.setAttribute('fill-opacity', on?'0.9':'0.6');
+    }
+
+    center.addEventListener('pointerdown',e=>{
+      pid=e.pointerId;
+      center.setPointerCapture(pid);
+      setHolding(true);
+    });
+    function release(e){
+      if(e&&e.pointerId!==undefined&&e.pointerId!==pid) return;
+      if(holding) setHolding(false);
+      pid=null;
+    }
+    center.addEventListener('pointerup',release);
+    center.addEventListener('pointercancel',release);
+    window.addEventListener('pointerup',release);
+    window.addEventListener('pointercancel',release);
+  })();
+
+      // ---------------- actividad: Incertidumbre (dados) ----------------
+  (function incertidumbre(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-incertidumbre');
+    const rivalLayer=root.querySelector('#rivalDieU');
+    const playerLayer=root.querySelector('#playerDieU');
+    const scoreEl=root.querySelector('#incScore');
+
+    const SIZE=78, R=SIZE/2, ACCENT='#ff8a3d';
+    const rivalPos={x:200,y:130};
+    const playerPos={x:200,y:270};
+    const PIPS={
+      1:[[1,1]],
+      2:[[0,0],[2,2]],
+      3:[[0,0],[1,1],[2,2]],
+      4:[[0,0],[2,0],[0,2],[2,2]],
+      5:[[0,0],[2,0],[1,1],[0,2],[2,2]],
+      6:[[0,0],[2,0],[0,1],[2,1],[0,2],[2,2]],
+    };
+    let score=0, rolling=false;
+
+    function newDie(){
+      const g=document.createElementNS(NS,'g');
+      const bg=document.createElementNS(NS,'rect');
+      bg.setAttribute('x',-R); bg.setAttribute('y',-R);
+      bg.setAttribute('width',SIZE); bg.setAttribute('height',SIZE);
+      bg.setAttribute('rx','16');
+      bg.setAttribute('fill',ACCENT); bg.setAttribute('fill-opacity','0.16');
+      bg.setAttribute('stroke',ACCENT); bg.setAttribute('stroke-width','2');
+      bg.setAttribute('filter','url(#glowU)');
+      g.appendChild(bg);
+      return {g,bg,value:1};
+    }
+
+    function setPips(die,value,color){
+      [...die.g.querySelectorAll('circle')].forEach(c=>c.remove());
+      const step=SIZE/3;
+      (PIPS[value]||[]).forEach(([cx,cy])=>{
+        const p=document.createElementNS(NS,'circle');
+        p.setAttribute('cx', -R+step*(cx+0.5));
+        p.setAttribute('cy', -R+step*(cy+0.5));
+        p.setAttribute('r','6.5');
+        p.setAttribute('fill',color);
+        p.setAttribute('fill-opacity','0.95');
+        die.g.appendChild(p);
+      });
+      die.value=value;
+    }
+
+    let rivalDie, playerDie;
+
+    function build(){
+      rivalLayer.innerHTML=''; playerLayer.innerHTML=''; rolling=false;
+
+      rivalDie=newDie();
+      rivalDie.g.setAttribute('transform',`translate(${rivalPos.x} ${rivalPos.y})`);
+      setPips(rivalDie,1,ACCENT);
+      rivalLayer.appendChild(rivalDie.g);
+
+      playerDie=newDie();
+      playerDie.g.setAttribute('transform',`translate(${playerPos.x} ${playerPos.y})`);
+      playerDie.g.style.cursor='pointer';
+      playerDie.g.classList.add('die-hint');
+      setPips(playerDie,1,ACCENT);
+      playerLayer.appendChild(playerDie.g);
+
+      playerDie.g.addEventListener('pointerdown',()=>{ if(!rolling) rollBoth(); });
+    }
+
+    function rollBoth(){
+      rolling=true;
+      playerDie.g.classList.remove('die-hint');
+      let ticks=0;
+      const interval=setInterval(()=>{
+        ticks++;
+        setPips(rivalDie, 1+Math.floor(Math.random()*6), ACCENT);
+        setPips(playerDie, 1+Math.floor(Math.random()*6), ACCENT);
+        if(ticks>=9){
+          clearInterval(interval);
+          settle();
+        }
+      },60);
+    }
+
+    function settle(){
+      const rv=1+Math.floor(Math.random()*6);
+      const pv=1+Math.floor(Math.random()*6);
+      setPips(rivalDie, rv, ACCENT);
+      setPips(playerDie, pv, ACCENT);
+
+      const winColor='#4ade80', loseColor='#3a3550', drawColor='#c9b8ff';
+      setTimeout(()=>{
+        if(pv>rv){
+          paint(playerDie,winColor,true);
+          paint(rivalDie,loseColor,false);
+          score++; scoreEl.textContent=score;
+        } else if(pv<rv){
+          paint(rivalDie,winColor,true);
+          paint(playerDie,loseColor,false);
+        } else {
+          paint(playerDie,drawColor,false);
+          paint(rivalDie,drawColor,false);
+        }
+        setTimeout(build,1700);
+      },150);
+    }
+
+    function paint(die,color,strong){
+      die.bg.setAttribute('stroke',color);
+      die.bg.setAttribute('fill',color);
+      die.bg.setAttribute('fill-opacity','0.26');
+      if(strong) die.bg.setAttribute('filter','url(#glow-strongU)');
+      [...die.g.querySelectorAll('circle')].forEach(c=>c.setAttribute('fill',color));
+    }
+
+    build();
+  })();
+
+
+  // ---------------- actividad: Ansiedad (flappy) ----------------
+  (function ansiedad(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-ansiedad');
+    const svg=root.querySelector('#boardA');
+    const obstaclesLayer=root.querySelector('#obstaclesA');
+    const bird=root.querySelector('#birdA');
+    const counter=root.querySelector('#anCount');
+
+    const W=400,H=400, BIRD_X=120, R=14;
+    const GRAVITY=1000, FLAP_V=-280;
+    const GAP_START=150, GAP_MIN=95, SPEED_START=110, SPEED_MAX=230;
+    const SPAWN_START=1450, SPAWN_MIN=950;
+
+let birdY, vel, obstacles, score, over, lastTime, spawnTimer, speed, gap, spawnEvery, raf, started;
+   function spawnObstacle(startX){
+   const x = startX !== undefined ? startX : W+30;
+   const gapY=40+Math.random()*(H-80-gap);
+   const g=document.createElementNS(NS,'g');
+   const top=document.createElementNS(NS,'rect');
+   top.setAttribute('width','40'); top.setAttribute('x','-20');
+   top.setAttribute('y',0); top.setAttribute('height',gapY);
+   top.setAttribute('fill','#8b6bff'); top.setAttribute('fill-opacity','0.55');
+   top.setAttribute('filter','url(#glowA)');
+   const bottom=document.createElementNS(NS,'rect');
+   bottom.setAttribute('width','40'); bottom.setAttribute('x','-20');
+   bottom.setAttribute('y',gapY+gap); bottom.setAttribute('height',H-(gapY+gap));
+   bottom.setAttribute('fill','#8b6bff'); bottom.setAttribute('fill-opacity','0.55');
+   bottom.setAttribute('filter','url(#glowA)');
+   g.appendChild(top); g.appendChild(bottom);
+   g.setAttribute('transform',`translate(${x} 0)`);
+   obstaclesLayer.appendChild(g);
+   obstacles.push({x, gapY, passed:false, el:g});
+}
+
+   function tick(now){
+  if(over) return;
+  const dt=Math.min(0.033,(now-lastTime)/1000);
+  lastTime=now;
+
+  if(started){
+    vel+=GRAVITY*dt;
+    birdY+=vel*dt;
+    bird.setAttribute('cy',birdY.toFixed(1));
+
+    spawnTimer+=dt*1000;
+    if(spawnTimer>=spawnEvery){ spawnTimer=0; spawnObstacle(); }
+
+    for(let i=obstacles.length-1;i>=0;i--){
+      const o=obstacles[i];
+      o.x-=speed*dt;
+      o.el.setAttribute('transform',`translate(${o.x} 0)`);
+
+      if(!o.passed && o.x < BIRD_X-20){
+        o.passed=true;
+        score++; counter.textContent=score;
+        speed=Math.min(SPEED_MAX, speed+4);
+        gap=Math.max(GAP_MIN, gap-2);
+        spawnEvery=Math.max(SPAWN_MIN, spawnEvery-20);
+      }
+
+      const withinX = BIRD_X+R > o.x-20 && BIRD_X-R < o.x+20;
+      if(withinX && (birdY-R < o.gapY || birdY+R > o.gapY+gap)){
+        gameOver(); return;
+      }
+      if(o.x < -60){ o.el.remove(); obstacles.splice(i,1); }
+    }
+
+    if(birdY-R<0 || birdY+R>H){ gameOver(); return; }
+  }
+  raf=requestAnimationFrame(tick);
+}
+
+    function gameOver(){
+      over=true;
+      cancelAnimationFrame(raf);
+      bird.setAttribute('fill','#3a3550'); bird.setAttribute('stroke','#3a3550'); bird.setAttribute('filter','none');
+      obstaclesLayer.querySelectorAll('rect').forEach(r=>{ r.setAttribute('fill','#3a3550'); r.setAttribute('filter','none'); });
+      setTimeout(reset,1200);
+    }
+
+function reset(){
+  birdY=200; vel=0; obstacles=[]; score=0; over=false; started=false;
+  speed=SPEED_START; gap=GAP_START; spawnEvery=SPAWN_START; spawnTimer=0;
+  counter.textContent=score;
+  bird.setAttribute('cy',birdY);
+  bird.setAttribute('fill','#ff8a3d'); bird.setAttribute('stroke','#ff8a3d'); bird.setAttribute('filter','url(#glowA)');
+  obstaclesLayer.innerHTML='';
+
+  spawnObstacle(300);
+
+  lastTime=performance.now();
+  cancelAnimationFrame(raf);
+  raf=requestAnimationFrame(tick);
+}
+
+svg.addEventListener('pointerdown',()=>{
+  if(over) return;
+  if(!started) started=true;
+  vel=FLAP_V;
+});
+
+    reset();
+  })();
+
+
+       // ---------------- actividad: Expectativa (dalgona, dificultad progresiva) ----------------
+  (function expectativa(){
+    const NS='http://www.w3.org/2000/svg';
+    const root=document.getElementById('activity-expectativa');
+    const svg=root.querySelector('#boardX');
+    const layer=root.querySelector('#dalgonaLayer');
+    const cursor=root.querySelector('#dalgonaCursor');
+    const crackLayer=root.querySelector('#crackLayer');
+    const scoreEl=root.querySelector('#exScore');
+
+    const CENTER={x:200,y:200};
+    const TOL=5, SAMPLES=220;
+    const SHAPE_ORDER=['circle','triangle','square'];
+    let shapeIndex=0;
+
+    let score=0, dragging=false, pid=null, swept=0, lastLen=null, broken=false;
+    let totalLen=0, samples=[], baseEl=null, guideEl=null, progressEl=null, hitEl=null;
+    let insideTest=null;
+
+    function svgPoint(evt){
+      const pt=svg.createSVGPoint();
+      pt.x=evt.clientX; pt.y=evt.clientY;
+      return pt.matrixTransform(svg.getScreenCTM().inverse());
+    }
+    function updateScore(){ scoreEl.textContent=`${score} logrados`; }
+    function svgEl(tag,attrs){
+      const el=document.createElementNS(NS,tag);
+      Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));
+      return el;
+    }
+
+    function pointInTriangle(px,py,a,b,c){
+      const d1=(px-b.x)*(a.y-b.y)-(a.x-b.x)*(py-b.y);
+      const d2=(px-c.x)*(b.y-c.y)-(b.x-c.x)*(py-c.y);
+      const d3=(px-a.x)*(c.y-a.y)-(c.x-a.x)*(py-a.y);
+      const hasNeg=(d1<0)||(d2<0)||(d3<0);
+      const hasPos=(d1>0)||(d2>0)||(d3>0);
+      return !(hasNeg&&hasPos);
+    }
+
+    function geometryFor(type){
+      if(type==='circle'){
+        const r=100;
+        return {
+          tag:'circle', attrs:{cx:CENTER.x,cy:CENTER.y,r},
+          inside:(x,y)=>Math.hypot(x-CENTER.x,y-CENTER.y) < r-TOL
+        };
+      }
+      if(type==='square'){
+        const s=176;
+        const X=CENTER.x-s/2, Y=CENTER.y-s/2;
+        return {
+          tag:'rect', attrs:{x:X,y:Y,width:s,height:s,rx:14},
+          inside:(x,y)=> x>X+TOL && x<X+s-TOL && y>Y+TOL && y<Y+s-TOL
+        };
+      }
+      const Rt=125;
+      const verts=[-90,30,150].map(a=>{
+        const r=a*Math.PI/180;
+        return {x:CENTER.x+Rt*Math.cos(r), y:CENTER.y+Rt*Math.sin(r)};
+      });
+      const apothem=Rt/2;
+      const k=(apothem-TOL)/apothem;
+      const inner=verts.map(v=>({x:CENTER.x+(v.x-CENTER.x)*k, y:CENTER.y+(v.y-CENTER.y)*k}));
+      const points=verts.map(v=>`${v.x.toFixed(1)},${v.y.toFixed(1)}`).join(' ');
+      return {
+        tag:'polygon', attrs:{points},
+        inside:(x,y)=>pointInTriangle(x,y,inner[0],inner[1],inner[2])
+      };
+    }
+
+    function pickShape(){
+      const type=SHAPE_ORDER[shapeIndex];
+      shapeIndex=(shapeIndex+1)%SHAPE_ORDER.length;
+      return type;
+    }
+
+    function buildSamples(el){
+      totalLen=el.getTotalLength();
+      samples=[];
+      for(let i=0;i<=SAMPLES;i++){
+        const len=(i/SAMPLES)*totalLen;
+        const p=el.getPointAtLength(len);
+        samples.push({x:p.x,y:p.y,len});
+      }
+    }
+
+    function nearestSample(x,y){
+      let best=samples[0], bestDist=Infinity;
+      for(const s of samples){
+        const d=Math.hypot(s.x-x,s.y-y);
+        if(d<bestDist){ bestDist=d; best=s; }
+      }
+      return {sample:best, dist:bestDist};
+    }
+
+    function newRound(){
+      layer.innerHTML=''; crackLayer.innerHTML='';
+      dragging=false; pid=null; swept=0; lastLen=null; broken=false;
+      cursor.setAttribute('fill-opacity','0');
+
+      const type=pickShape();
+      const geo=geometryFor(type);
+      insideTest=geo.inside;
+
+      baseEl=svgEl(geo.tag,{...geo.attrs, fill:'#ff8a3d', 'fill-opacity':'0.08', stroke:'none'});
+      guideEl=svgEl(geo.tag,{...geo.attrs, fill:'none', stroke:'#ff8a3d', 'stroke-width':'2', 'stroke-dasharray':'4 7', 'stroke-opacity':'0.35'});
+      progressEl=svgEl(geo.tag,{...geo.attrs, fill:'none', stroke:'#ff8a3d', 'stroke-width':'5', 'stroke-linecap':'round', filter:'url(#glowX)'});
+      hitEl=svgEl(geo.tag,{...geo.attrs, fill:'none', stroke:'#ff8a3d', 'stroke-width':'34', 'stroke-opacity':'0.001'});
+      hitEl.style.cursor='pointer';
+
+      layer.appendChild(baseEl);
+      layer.appendChild(guideEl);
+      layer.appendChild(progressEl);
+      layer.appendChild(hitEl);
+
+      buildSamples(guideEl);
+      progressEl.setAttribute('stroke-dasharray', totalLen.toFixed(2));
+      progressEl.setAttribute('stroke-dashoffset', totalLen.toFixed(2));
+
+      hitEl.addEventListener('pointerdown',onDown);
+    }
+
+    function onDown(e){
+      if(broken) return;
+      dragging=true; pid=e.pointerId;
+      hitEl.setPointerCapture(pid);
+      const p=svgPoint(e);
+      const {sample}=nearestSample(p.x,p.y);
+      lastLen=sample.len;
+      cursor.setAttribute('fill-opacity','0.9');
+      cursor.setAttribute('cx',p.x); cursor.setAttribute('cy',p.y);
+    }
+
+    window.addEventListener('pointermove',e=>{
+      if(!dragging||e.pointerId!==pid) return;
+      const p=svgPoint(e);
+      cursor.setAttribute('cx',p.x); cursor.setAttribute('cy',p.y);
+
+      if(insideTest(p.x,p.y)){ crack(); return; }
+
+          const {sample,dist:deviation}=nearestSample(p.x,p.y);
+      if(deviation>TOL){ crack(); return; }
+
+      let raw=sample.len-lastLen;
+      if(raw>totalLen/2) raw-=totalLen;
+      if(raw<-totalLen/2) raw+=totalLen;
+      const delta=Math.abs(raw);
+
+      swept=Math.min(totalLen, swept+delta);
+      progressEl.setAttribute('stroke-dashoffset',(totalLen-swept).toFixed(2));
+      lastLen=sample.len;
+      if(swept>=totalLen-2) success();
+    });
+
+    function endDrag(e){
+      if(!dragging||e.pointerId!==pid) return;
+      dragging=false; pid=null;
+      cursor.setAttribute('fill-opacity','0');
+    }
+    window.addEventListener('pointerup',endDrag);
+    window.addEventListener('pointercancel',endDrag);
+
+    function drawCracks(){
+      for(let i=0;i<5;i++){
+        const a1=Math.random()*Math.PI*2;
+        const len=30+Math.random()*50;
+        const x1=CENTER.x+Math.cos(a1)*20, y1=CENTER.y+Math.sin(a1)*20;
+        const x2=CENTER.x+Math.cos(a1)*len, y2=CENTER.y+Math.sin(a1)*len;
+        const line=document.createElementNS(NS,'line');
+        line.setAttribute('x1',x1); line.setAttribute('y1',y1);
+        line.setAttribute('x2',x2); line.setAttribute('y2',y2);
+        line.setAttribute('stroke','#1c1a28'); line.setAttribute('stroke-width','2');
+        line.style.opacity='0';
+        crackLayer.appendChild(line);
+        requestAnimationFrame(()=>{ line.style.transition='opacity .2s ease'; line.style.opacity='0.9'; });
+      }
+    }
+
+       function crack(){
+      broken=true; dragging=false;
+      hitEl.style.pointerEvents='none';
+      progressEl.setAttribute('stroke','#3a3550');
+      guideEl.setAttribute('stroke-opacity','0.12');
+      baseEl.setAttribute('fill-opacity','0.03');
+      setTimeout(newRound,1300);
+    }
+
+    function success(){
+      broken=true; dragging=false;
+      hitEl.style.pointerEvents='none';
+      progressEl.setAttribute('stroke','#4ade80');
+      progressEl.setAttribute('filter','url(#glow-strongX)');
+      baseEl.setAttribute('fill','#4ade80'); baseEl.setAttribute('fill-opacity','0.18');
+      score++; updateScore();
+      setTimeout(newRound,1300);
+    }
+
+    newRound();
+    updateScore();
+  })();
+
+})();
+</script>
+</body>
+</html>
